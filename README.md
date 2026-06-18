@@ -61,7 +61,8 @@ plaudio enrol alice-clean.mp3 --name "Alice Smith" --start 0 --end 30 --num-spea
 # 2. transcribe a meeting
 plaudio transcribe meeting.mp3 --language en
 
-# 3. convert Whisper output to Plaudio's transcript shape (see examples/quickstart.md)
+# 3. diarise: split into speaker clusters → meeting.plaud.json
+plaudio diarise meeting.mp3 meeting.json
 
 # 4. label speakers from your bank
 plaudio match meeting.mp3 meeting.plaud.json --threshold 0.55 --report
@@ -108,6 +109,18 @@ The interactive loop:
 
 This is the difference between a labelling tool and a learning tool. Plaud's app helps you for one recording. Plaudio's `label` helps you forever, because every label you type today is a profile that auto-matches tomorrow.
 
+## Speaker-resolution ladder
+
+Plaudio resolves speakers cheapest-first, and only falls to interactive playback when the automatic rungs run out of information. Each rung labels what it can and hands the rest down:
+
+1. **Diarise** (`plaudio diarise`) — pyannote splits the audio into `SPEAKER_NN` clusters and merges them onto the transcript.
+2. **Voice bank** (`plaudio match`) — any cluster whose voice is enrolled gets its real name automatically. After a few weeks of enrolment this resolves most meetings outright.
+3. **Gender split** (`plaudio gender`) — when two *unenrolled* clusters are lumped together but differ in pitch, band-limited median F0 separates them (female = the cluster above the meeting's own male baseline). Useful when diarisation under-segments.
+4. **Attendee inference** (`plaudio label --candidates "Name1,Name2"`) — pass the meeting's known attendees (e.g. its calendar invitees). Names already resolved by the voice bank drop out, leaving only the genuinely-unresolved people as numbered quick-picks. When one cluster and one candidate remain, the answer is obvious.
+5. **Interactive playback** (`plaudio label --enrol`) — only for what's still ambiguous: play each remaining cluster's cleanest monologue, type the name (or pick a candidate number), and `--enrol` writes the voice into the bank so this person auto-matches at rung 2 next time.
+
+The ladder is convergent: every manual answer at rung 5 becomes an automatic match at rung 2 in future meetings, so the manual rung shrinks toward zero.
+
 ## Biometric data warning
 
 `voicebank.json` contains voice fingerprints derived from real people. **Treat it like a password file.**
@@ -120,9 +133,11 @@ This is the difference between a labelling tool and a learning tool. Plaud's app
 
 ```
 plaudio transcribe AUDIO [--vocab FILE] [--language LANG] [--out DIR]
+plaudio diarise AUDIO [TRANSCRIPT] [--num-speakers N] [--out DIR]   # → AUDIO.plaud.json
 plaudio match AUDIO TRANSCRIPT [--threshold T] [--report]
+plaudio gender AUDIO [--save-clips DIR]
 plaudio enrol AUDIO --name "Firstname Lastname" [--start S] [--end S]
-plaudio label AUDIO TRANSCRIPT [--enrol] [--batch-label "L0=Name,L1=Name"]
+plaudio label AUDIO TRANSCRIPT [--enrol] [--candidates "Name1,Name2"] [--batch-label "L0=Name,L1=Name"]
 plaudio clean TRANSCRIPT_MD [--corrections FILE]
 plaudio db ingest|search|list ...
 plaudio voicebank list|export|import|migrate|remove ...
