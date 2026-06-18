@@ -128,6 +128,13 @@ def cmd_label(args: argparse.Namespace) -> int:
     durs = {k: sum((x['end_time']-x['start_time'])/1000 for x in v) for k,v in by_spk.items()}
     main_spk = sorted([k for k,v in durs.items() if v > 5], key=lambda k: -durs[k])
 
+    # Calendar-attendee inference (last rung before fully-manual): names passed via
+    # --candidates (e.g. the meeting's calendar invitees) are offered as numbered
+    # quick-picks during labelling. Drop any already resolved as a label.
+    candidates = [c.strip() for c in (args.candidates or "").split(",") if c.strip()]
+    present = {s['speaker'] for s in segs}
+    remaining_candidates = [c for c in candidates if c not in present]
+
     if args.batch_label:
         mapping = {}
         enrol_windows = {}
@@ -171,6 +178,9 @@ def cmd_label(args: argparse.Namespace) -> int:
             in_window = [x for x in by_spk[spk] if x['start_time'] >= start_ms and x['start_time'] < end_ms]
             text = " ".join(x['content'] for x in in_window)
             print(f"Text: \"{text[:500]}\"")
+            if remaining_candidates:
+                picks = "   ".join(f"[{i+1}] {c}" for i, c in enumerate(remaining_candidates))
+                print(f"Calendar candidates: {picks}")
             print()
             playback_proc = playback_tmp = None
             if not args.no_play:
@@ -210,7 +220,15 @@ def cmd_label(args: argparse.Namespace) -> int:
                 save_labels(data, jpath, {spk: "Unknown"})
                 print(f"  -> {spk} = Unknown (saved)")
                 continue
+            # numeric quick-pick → resolve to a calendar candidate name
+            if ans.isdigit() and remaining_candidates:
+                idx = int(ans) - 1
+                if 0 <= idx < len(remaining_candidates):
+                    ans = remaining_candidates[idx]
+                    print(f"  picked candidate: {ans}")
             mapping[spk] = ans
+            if ans in remaining_candidates:
+                remaining_candidates.remove(ans)
             enrol_span = find_enrol_window(by_spk[spk], spk, max_dur_s=180)
             enrol_windows[ans] = enrol_span if enrol_span else (start_ms, end_ms)
             es_start, es_end = enrol_windows[ans]
@@ -234,6 +252,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--enrol", action="store_true")
     p.add_argument("--no-play", action="store_true")
     p.add_argument("--batch-label", type=str)
+    p.add_argument("--candidates", type=str,
+                   help="comma-separated attendee names (e.g. calendar invitees) offered as numbered quick-picks")
     p.add_argument("--min-dur", type=int, default=15)
     p.add_argument("--max-dur", type=int, default=15)
     p.add_argument("--hf-token-file", default=str(DEFAULT_TOKEN_FILE))
