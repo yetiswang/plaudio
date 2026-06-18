@@ -4,6 +4,7 @@ import argparse, sys
 from plaudio import __version__
 from plaudio.cli.commands import voicebank as cmd_voicebank
 from plaudio.cli.commands import transcribe as cmd_transcribe
+from plaudio.cli.commands import diarise as cmd_diarise
 from plaudio.cli.commands import enrol as cmd_enrol
 from plaudio.cli.commands import match as cmd_match
 from plaudio.cli.commands import db as cmd_db
@@ -20,6 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("version", help="print version and exit")
     cmd_voicebank.register(sub)
     cmd_transcribe.register(sub)
+    cmd_diarise.register(sub)
     cmd_enrol.register(sub)
     cmd_match.register(sub)
     cmd_db.register(sub)
